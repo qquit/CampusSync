@@ -12,6 +12,8 @@ def unescape(value):
 def date_value(value, params, default_zone):
     if re.fullmatch(r"\d{8}", value):
         return datetime.strptime(value, "%Y%m%d").date().isoformat(), True
+    if not re.fullmatch(r"\d{8}T(?:\d{4}|\d{6})Z?", value):
+        raise ValueError("Invalid iCalendar date-time format.")
     utc = value.endswith("Z")
     raw = value.removesuffix("Z")
     pattern = "%Y%m%dT%H%M%S" if len(raw) == 15 else "%Y%m%dT%H%M"
@@ -77,7 +79,15 @@ def parse_calendar(source, default_zone="UTC"):
                     key, val = part.split("=", 1)
                     params[key.upper()] = val.strip('"')
             current[name.upper()] = (params, value)
-    return sorted(events.values(), key=lambda e: (e["start"], e["title"])), list(dict.fromkeys(warnings))
+    def sort_key(event):
+        # ISO strings with different UTC offsets are not chronologically ordered.
+        # All-day events use their calendar date at midnight UTC for sorting only.
+        instant = datetime.fromisoformat(event["start"])
+        if event["allDay"]:
+            instant = instant.replace(tzinfo=timezone.utc)
+        return instant.astimezone(timezone.utc), event["title"]
+
+    return sorted(events.values(), key=sort_key), list(dict.fromkeys(warnings))
 
 
 def demo_events():

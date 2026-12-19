@@ -52,6 +52,26 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(parse_calendar(data, "America/Detroit")[0][0]["start"],
                          "2027-07-01T12:00:00-04:00")
 
+    def test_mixed_timezones_sort_by_instant(self):
+        data = calendar(
+            "BEGIN:VEVENT", "UID:1", "SUMMARY:Detroit",
+            "DTSTART;TZID=America/Detroit:20270115T090000", "END:VEVENT",
+            "BEGIN:VEVENT", "UID:2", "SUMMARY:UTC",
+            "DTSTART:20270115T130000Z", "END:VEVENT",
+            "BEGIN:VEVENT", "UID:3", "SUMMARY:All day",
+            "DTSTART;VALUE=DATE:20270115", "END:VEVENT")
+        events, warnings = parse_calendar(data)
+        self.assertEqual(warnings, [])
+        self.assertEqual([event["title"] for event in events],
+                         ["All day", "UTC", "Detroit"])
+
+    def test_reject_noncanonical_datetime(self):
+        data = calendar("BEGIN:VEVENT", "DTSTART:20270115T93000Z",
+                        "END:VEVENT")
+        events, warnings = parse_calendar(data)
+        self.assertEqual(events, [])
+        self.assertEqual(len(warnings), 1)
+
     def test_invalid_calendar(self):
         with self.assertRaises(ValueError):
             parse_calendar("not ICS")
